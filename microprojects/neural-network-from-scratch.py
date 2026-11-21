@@ -1,4 +1,6 @@
-#This is my attempt of making a neural network from complete scratch, no libraries
+#This is my attempt of making a neural network from complete scratch, no libraries - ok except from math AND copy. 
+#OKAY and random
+#and now matplotlib to see results
 
 #The following training data I got chatGPT to generate for me, the idea is I am predicting server failure:
 # Training data for a server failure classification neural network.
@@ -14,6 +16,11 @@
 #
 # These are illustrative training examples, not real failure predictions.
 # The network will learn patterns linking server conditions to classifications.
+
+import math
+import copy
+import random
+import matplotlib.pyplot as plt
 
 X = [
     [35, 20],
@@ -45,50 +52,77 @@ y = [
     2,  # High failure risk
 ]
 
-E = 2.71828182845904523536028747135266249775724709369995
-
 #-------------------------
 #--------FUNCTIONS--------
 #-------------------------
-def dotProduct(list1, list2):
+def dotProduct(vector1, vector2):
 	output = 0
-	for i in range(len(list1)):
-		output += list1[i] * list2[i]
+	for i, val in enumerate(vector1):
+		output += val * vector2[i]
 	return output
 
 def addBiases(matrix, biases):
     return [[v + b for v, b in zip(vector, biases)] for vector in matrix]
 
-def clip(values, minimum, maximum):
-    return [max(minimum, min(v, maximum)) for v in values]
+def clip(matrix, minimum, maximum):
+    return [[max(minimum, min(v, maximum)) for v in row] for row in matrix]
 
+def noiseMatrix(rows, columns, magnitude):
+	matrix = []
+	for row in range(rows):
+		resultRow = []
+		for colum in range(columns):
+			resultRow.append(random.normalvariate(mu=0.0, sigma=1.0) * magnitude)
+		matrix.append(resultRow)
+	return matrix
 
 def transpose(array):
 	rows = len(array)
 	columns = len(array[0])
 	transposed = [[None] * rows for _ in range(columns)]
-
 	for i, row in enumerate(array):
 		for j, value in enumerate(row):
-			transposed[j][i] = array[i][j]		
+			try:
+				transposed[j]
+			except:
+				raise ValueError("Array is not homologous")
+			transposed[j][i] = value		
 
 	return transposed
 
-def matrixMulitply(matrix1, matrix2):
-	if len(matrix1[0]) != len(matrix2): 
-		return 
+def vectorAdd(vector1, vector2):
+	if len(vector1) != len(vector2):
+		raise ValueError(f"Shape error, Cannot add as vectors are not the same length")
+
+	for i, v in enumerate(vector1):
+		vector1[i] += vector2[i]
+	return vector1
+
+def matrixAdd(matrix1, matrix2):
+	if len(matrix1) != len(matrix2) or len(matrix1[0]) != len(matrix2[0]):
+		raise ValueError(f"Shape error, Cannot add ({len(matrix1)}x{len(matrix1[0])}) by ({len(matrix2)}x{len(matrix2[0])})") 
+
+
+	resultMatrix = [[None] * len(matrix1[0]) for _ in range(len(matrix1))]
+	for i, row in enumerate(resultMatrix):
+		for j, value in enumerate(row):
+			resultMatrix[i][j] = matrix1[i][j] + matrix2[i][j]
+	return resultMatrix
+
+def matrixMultiply(matrix1, matrix2):
+	if len(matrix1[0]) != len(matrix2):
+		raise ValueError(f"Shape error, Cannot multiply ({len(matrix1)}x{len(matrix1[0])}) by ({len(matrix2)}x{len(matrix2[0])})") 
 
 	resultMatrix = []
 
 	for row in matrix1:
 		resultRow = []
-
+		
 		for column in transpose(matrix2):
 			value = dotProduct(row, column)
 			resultRow.append(value)
 
 		resultMatrix.append(resultRow)	
-
 	return resultMatrix
 
 def ReLU(matrix):
@@ -99,7 +133,7 @@ def softmax(matrix):
 	for vector in matrix:
 		maximum = max(vector)
 
-		exponentials = [E**(x - maximum) for x in vector]
+		exponentials = [math.e**(x - maximum) for x in vector]
 		total = sum(exponentials)
 	    
 		result.append([exponential / total for exponential in exponentials])
@@ -107,11 +141,16 @@ def softmax(matrix):
 
 def catergoricalCrossEntropy(yPredicted, yTrue):
 	samples = len(yPredicted)
-
-	#prevents -np.log(0) and stops mean being dragged to any value
 	clippedPredictions = clip(yPredicted, 1e-7, 1 - 1e-7) 
-	#correctConfidences = clippedPredictions[range(samples), y_true] - it's a list, not an numpy array!
 
+	totalLoss = 0
+
+	#print(f"number of samples {samples} and number of true values {len(yTrue)}")
+	for trueIndex, predictions in zip(yTrue, clippedPredictions):
+		totalLoss -= math.log(predictions[trueIndex])
+
+	return totalLoss/samples
+	
 #-------------------------
 #--------CLASSES----------
 #-------------------------
@@ -122,16 +161,20 @@ class Layer:
 		self.activationFunction = activationFunction
 		self.weightedOutput = []
 		self.activatedOutput = []
+		
 
 	def forward(self, inputs):
-		self.weightedOutput = matrixMulitply(inputs, transpose(self.weights))
+		self.weightedOutput = matrixMultiply(inputs, self.weights)
+
 		self.weightedOutput = addBiases(self.weightedOutput, self.biases)
 		self.activatedOutput = self.activationFunction(self.weightedOutput)
 		
 
 class Network:
-	def __init__(self):
+	def __init__(self, lossFunction):
 		self.layers = []
+		self.lossFunction = lossFunction
+		self.loss = None	
 
 	def addLayer(self, layer):
 		self.layers.append(layer)
@@ -139,11 +182,70 @@ class Network:
 	def forward(self, inputs):
 		for layer in self.layers:
 			layer.forward(inputs)
+			inputs =  layer.activatedOutput
+
+	def calculateLoss(self):
+		outputLayer = self.layers[-1]
+		self.loss = self.lossFunction(outputLayer.activatedOutput, y)
+
+originalWeights = [[-0.3, 0.3, 0.12], [0.2, 0.1, 0.15]]
+originalBiases = [0.5, 0.5, -0.1]
+
+myNetwork = Network(catergoricalCrossEntropy)
+myNetwork.addLayer(Layer(originalWeights, originalBiases, softmax))
 
 
 
+firstLayer = myNetwork.layers[0]
+lowestLoss = 9999
+bestWeights = copy.deepcopy(firstLayer.weights)
+bestBiases = copy.deepcopy(firstLayer.biases)
+
+lossHistory = []
+iterationHistory = []
+
+for iteration in range(10000):
+
+	#adjust weights and biases by some random amount
+	weightMutation = noiseMatrix(2,3, 0.05)
+	biasMutation = noiseMatrix(1,3, 0.05)[0] #noiseMatrix returns [[1,2,3]], the 0th index returns flat list of biases
+	firstLayer.weights = matrixAdd(firstLayer.weights, weightMutation)
+	firstLayer.biases = vectorAdd(firstLayer.biases, biasMutation)
+
+	#make prediction, calculate loss
+	myNetwork.forward(X)
+	myNetwork.calculateLoss()
+
+	#if loss improves, then the mutations become permanent, otherwise they return to original weights and biases
+	if myNetwork.loss < lowestLoss:	
+		if lowestLoss < 10:
+			lossHistory.append(lowestLoss)
+			iterationHistory.append(iteration)
+		print('new set of weights found, iteration:', iteration, 
+			'loss:', myNetwork.loss)
+		bestWeights = copy.deepcopy(firstLayer.weights)
+		bestBiases = copy.deepcopy(firstLayer.biases)
+		lowestLoss = myNetwork.loss
+	else:
+		firstLayer.weights = copy.deepcopy(bestWeights)
+		firstLayer.biases = copy.deepcopy(bestBiases)
+
+#print("\n \n \n")
+#print("------------------------")
+#print("best weights: ",bestWeights, "\n")
+#print("best biases", bestBiases, "\n")
+
+#print("\n \n \n")
+#print("------------------------")
+#print("original weights: ",originalWeights, "\n")
+#print("original biases", originalBiases, "\n")
 
 
-firstLayer = Layer([[2,3],[1,2],[-0.1,1]], [0.5, 0.5], ReLU)
-firstLayer.forward(X)
-print(firstLayer.activatedOutput)
+plt.plot(iterationHistory, lossHistory)
+
+plt.xlabel("Training Iteration")
+plt.ylabel("Categorical Cross-Entropy Loss")
+plt.title("Neural Network Training Progress")
+
+plt.grid(True)
+plt.show()

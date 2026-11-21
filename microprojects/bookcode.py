@@ -38,9 +38,11 @@ class Loss_CategoricalCrossentropy(Loss):
 		#prevents -np.log(0) and stops mean being dragged to any value
 		y_pred_clipped = np.clip(y_pred, 1e-7, 1 - 1e-7) 
 
+		#for array pointing to relevant index
 		if len(y_true.shape) == 1:
 			correct_confidences = y_pred_clipped[range(samples), y_true]
 
+		#for one hot encoded matrix, where the 1 in each row shares the same index
 		elif len(y_true.shape) == 2:
 			correct_confidences = np.sum(y_pred_clipped * y_true, axis=1)
 
