@@ -254,6 +254,6 @@ max_index = predictions[0].index(max(predictions[0]))
 lookup = ["Normal Operation", "Under heavy load", "High risk of failure"]
 print(lookup[max_index])
 
-#plt.grid(True)
-#plt.show()
+plt.grid(True)
+plt.show()
 
