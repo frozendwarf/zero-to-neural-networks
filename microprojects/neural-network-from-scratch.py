@@ -221,8 +221,8 @@ for iteration in range(10000):
 		if lowestLoss < 10:
 			lossHistory.append(lowestLoss)
 			iterationHistory.append(iteration)
-		print('new set of weights found, iteration:', iteration, 
-			'loss:', myNetwork.loss)
+		#print('new set of weights found, iteration:', iteration, 
+			#'loss:', myNetwork.loss)
 		bestWeights = copy.deepcopy(firstLayer.weights)
 		bestBiases = copy.deepcopy(firstLayer.biases)
 		lowestLoss = myNetwork.loss
@@ -247,5 +247,13 @@ plt.xlabel("Training Iteration")
 plt.ylabel("Categorical Cross-Entropy Loss")
 plt.title("Neural Network Training Progress")
 
-plt.grid(True)
-plt.show()
+myNetwork.forward([[15,15]])
+predictions = myNetwork.layers[-1].activatedOutput
+max_index = predictions[0].index(max(predictions[0]))
+
+lookup = ["Normal Operation", "Under heavy load", "High risk of failure"]
+print(lookup[max_index])
+
+#plt.grid(True)
+#plt.show()
+
