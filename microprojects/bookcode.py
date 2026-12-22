@@ -1,5 +1,6 @@
 import numpy as np
 import nnfs
+from timeit import timeit
 from nnfs.datasets import spiral_data
 
 nnfs.init()
@@ -28,7 +29,7 @@ class Activation_ReLU:
 		self.output = np.maximum(0, inputs)
 
 	def backward(self, dvalues):
-		self.dinputs = dvalues.copy()
+		self.dinputs = dvalues.copy()	
 		self.dinputs[self.inputs <= 0] = 0
 
 class Activation_Softmax:
@@ -36,6 +37,16 @@ class Activation_Softmax:
 		exp_values = np.exp(inputs - np.max(inputs, axis=1, keepdims=True))
 		probabilities = exp_values / np.sum(exp_values, axis=1, keepdims=True)
 		self.output = probabilities
+
+	def backward(self, dvalues):
+
+		self.dinputs = np.empty_like(dvalues)
+	
+		#calculates the gradient for each sample and add it to array of sample gradients
+		for index, (single_output, single_dvalues) in enumerate(zip(self.output, dvalues)):
+			single_output = single_output.reshape(-1,1)
+			jacobian_matrix = np.diagflat(single_output) - np.dot(single_output, single_output.T)
+			self.dinputs[index] = np.dot(jacobian_matrix, single_dvalues)
 
 class Loss:
 	def calculate(self, output, y):
@@ -70,53 +81,68 @@ class Loss_CategoricalCrossentropy(Loss):
 		if len(y_true.shape) == 1:
 			y_true = np.eye(labels)[y_true]
 
- 		self.dinputs = -y_true / dvalues
- 		self.dinputs = self.dinputs / samples
+		self.dinputs = -y_true / dvalues
+		self.dinputs = self.dinputs / samples
+
+
+#all for a faster backward step, combines softamx activation with cross-entropy loss
+class Activation_Softmax_Loss_CatergoricalCrossEntropy():
+
+	def __init__(self):
+		self.activation = Activation_Softmax()
+		self.loss = Loss_CategoricalCrossentropy()
+
+	def forward(self, inputs, y_true):
+		self.activation.forward(inputs)
+		self.output = self.activation.output
+		return self.loss.calculate(self.output, y_true)
+
+	def backward(self, dvalues, y_true):
+		samples = len(dvalues)
+
+		if len(y_true.shape) == 2:
+			y_true = np.argmax(y_true, axis=1)
+
+		self.dinputs = dvalues.copy()
+		self.dinputs[range(samples), y_true] -= 1
+		self.dinputs = self.dinputs / samples
 
 X, y = spiral_data(samples=100, classes=3)
 
 dense1 = Layer_Dense(2,3)
 activation1 = Activation_ReLU()
+
 dense2 = Layer_Dense(3,3)
-activation2 = Activation_Softmax()
 
-loss_function = Loss_CategoricalCrossentropy()
+#creates softmax classifiers combined loss and activation
+loss_activation = Activation_Softmax_Loss_CatergoricalCrossEntropy()
 
-lowest_loss = 999999999
-best_dense1_weights = dense1.weights.copy()
-best_dense1_biases = dense1.biases.copy()
-best_dense2_weights = dense2.weights.copy()
-best_dense2_biases = dense2.biases.copy()
+#forward pass
+dense1.forward(X)
+activation1.forward(dense1.output)
+dense2.forward(activation1.output)
 
-for iteration in range(10000):
+#loss
+loss = loss_activation.forward(dense2.output, y)
 
-	dense1.weights += 0.05 * np.random.randn(2,3)
-	dense1.biases += 0.05 * np.random.randn(1,3)
-	dense2.weights += 0.05 * np.random.randn(3,3)
-	dense2.biases += 0.05 * np.random.randn(1,3)
+print(loss_activation.output[:5])
+print('loss: ', loss)
 
-	dense1.forward(X)
-	activation1.forward(dense1.output)
-	dense2.forward(activation1.output)
-	activation2.forward(dense2.output)
+#calculates and prints accuracy
+predictions = np.argmax(loss_activation.output, axis=1)
+if len(y.shape) == 2:
+	y = np.argmax(y, axis=1)
+accuracy = np.mean(predictions==y)
 
-	loss = loss_function.calculate(activation2.output, y)
+print('acc:', accuracy)
 
-	predictions = np.argmax(activation2.output, axis=1)
-	accuracy = np.mean(predictions==y)
+#backward pass
+loss_activation.backward(loss_activation.output, y)
+dense2.backward(loss_activation.output)
+activation1.backward(dense2.dinputs)
+dense1.backward(activation1.dinputs)
 
-	if loss < lowest_loss:
-		print('new set of weights found, iteration:', iteration, 
-			'loss:', loss, 'acc:', accuracy)
-		best_dense1_weights = dense1.weights.copy()
-		best_dense1_biases = dense1.biases.copy()
-		best_dense2_weights = dense2.weights.copy()
-		best_dense2_biases = dense2.biases.copy()
-		lowest_loss = loss
-	else:
-		dense1.weights = best_dense1_weights.copy()
-		dense1.biases = best_dense1_biases.copy()
-		dense2.weights = best_dense2_weights.copy()
-		dense2.biases = best_dense2_biases.copy()
-
-
+print(dense1.dweights)
+print(dense1.dbiases)
+print(dense2.dweights)
+print(dense2.dbiases)
